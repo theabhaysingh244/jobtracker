@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Abhay's Job Tracker — Full History + Cloud Sync</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{
+      --bg1:#e9f0f6; --bg2:#d7e3ef; --card:#f7fbff;
+      --accent1:#3b82b5; --accent2:#5f8aa8; --muted:#6b7785;
+      --shadow-1:0 6px 18px rgba(35,55,77,0.14);
+      --shadow-2:0 10px 30px rgba(35,55,77,0.18);
+      --radius:14px;
+    }
+    html,body{height:100%;margin:0;padding:28px;font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial;background:linear-gradient(135deg,var(--bg1),var(--bg2));color:#123}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+    header h1{margin:0;color:var(--accent2)}
+    .nav{display:flex;gap:8px}
+    .nav button{border:none;padding:10px 14px;border-radius:12px;background:linear-gradient(180deg,#fff,#f4f9ff);color:var(--accent2);font-weight:600;box-shadow:var(--shadow-1);cursor:pointer;transition:transform .15s}
+    .nav button.active{background:linear-gradient(180deg,var(--accent1),var(--accent2));color:#fff;transform:translateY(-3px);box-shadow:var(--shadow-2)}
+    .container{max-width:1200px;margin:0 auto}
+    .page{display:none}
+    .page.active{display:block}
+    .card{background:linear-gradient(180deg,#fff,#f5f9ff);border-radius:var(--radius);box-shadow:var(--shadow-2);padding:16px;margin-bottom:18px;border:1px solid rgba(12,30,46,0.04)}
+    .slicers{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+    .slicer{flex:1 1 200px;padding:12px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,0.95),rgba(243,249,255,0.85));box-shadow:var(--shadow-2);color:var(--accent2)}
+    label{display:block;font-size:13px;color:var(--accent2);font-weight:600;margin-bottom:6px}
+    input[type=text], input[type=date], input[type=url], select, textarea, input[type=number]{width:100%;padding:8px;border-radius:10px;border:1px solid rgba(18,30,46,0.06);background:linear-gradient(180deg,#fff,#f7fbff);box-sizing:border-box}
+    table{width:100%;border-collapse:separate;border-spacing:0;margin-top:10px;border-radius:10px;overflow:hidden}
+    thead th{padding:12px 14px;background:linear-gradient(180deg,rgba(10,24,38,0.02),rgba(10,24,38,0.01));color:var(--accent2);text-align:left}
+    tbody td{padding:12px 14px;border-top:1px solid rgba(10,24,38,0.03)}
+    .btn-primary{background:linear-gradient(180deg,var(--accent1),var(--accent2));color:#fff;padding:8px 12px;border-radius:10px;border:none;cursor:pointer;box-shadow:var(--shadow-1)}
+    .btn-ghost{background:#fff;color:var(--accent2);padding:8px 12px;border-radius:10px;border:1px solid rgba(59,130,181,0.08);cursor:pointer}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+    .col{flex:1 1 240px;min-width:180px}
+    .full{flex-basis:100%}
+    a.link{color:var(--accent2);text-decoration:none}
+    .muted{color:var(--muted);font-size:13px}
+    @media(max-width:900px){ .row{flex-direction:column} .slicers{flex-direction:column} }
+  </style>
+</head>
+<body>
+  <header class="container">
+    <div>
+      <h1>Abhay's Job Tracker</h1>
+      <div class="muted">Full History + Cloud Sync (Grey-Blue Material 3D)</div>
+    </div>
+    <div class="nav" role="navigation" aria-label="Main nav">
+      <button id="viewBtn" class="active">View All Jobs</button>
+      <button id="addBtn">Add New Job</button>
+      <button id="editBtn">Edit Job</button>
+      <button id="historyBtn">History</button>
+      <button id="dashboardBtn">Dashboard</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="slicers">
+      <div class="slicer card"><small>Jobs Applied Today</small><strong id="todayCount">0</strong></div>
+      <div class="slicer card"><small>Total Jobs Applied</small><strong id="totalCount">0</strong></div>
+      <div class="slicer card"><small>Jobs This Month</small><strong id="monthCount">0</strong></div>
+    </div>
+
+    <!-- VIEW -->
+    <section id="viewPage" class="page active card" aria-live="polite">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <div><h3 style="margin:0;color:var(--accent2)">All Job Applications (Current Snapshot)</h3><div class="muted">Latest state of each job (one record per Company+Role)</div></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="exportJobsBtn" class="btn-ghost">Export Job Data (CSV)</button>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;overflow:auto">
+        <table id="jobTable" role="table" aria-label="Jobs table">
+          <thead>
+            <tr>
+              <th>Company</th><th>Role</th><th>Stage</th><th>Date Applied</th><th>Lead Time (days)</th><th>Tracking Source</th><th>Tracking Link</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="jobBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ADD -->
+    <section id="addPage" class="page card" style="display:none">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><h3 style="margin:0;color:var(--accent2)">Add New Job Entry</h3><div class="muted">Creates a new job and initial history event</div></div>
+        <div><button id="addAnotherBtn" class="btn-primary">Add Another Entry</button></div>
+      </div>
+
+      <form id="addForm" style="margin-top:12px" onsubmit="return false;">
+        <div class="row">
+          <div class="col"><label>Company</label><input id="newCompany" type="text" required></div>
+          <div class="col"><label>Role</label><input id="newRole" type="text" required></div>
+          <div class="col"><label>Industry</label><input id="newIndustry" type="text"></div>
+          <div class="col"><label>Location</label><input id="newLocation" type="text"></div>
+          <div class="col"><label>Date Applied</label><input id="newDateApplied" type="date" required></div>
+          <div class="col"><label>Applied From</label><input id="newAppliedFrom" type="text" placeholder="LinkedIn, Company site..."></div>
+          <div class="col"><label>Referral</label><select id="newReferral"><option>No</option><option>Yes</option></select></div>
+          <div class="col"><label>Stage</label><select id="newStage"><option>Applied</option><option>In-process</option><option>Shortlisted</option><option>Interviewing</option><option>Selected</option><option>Rejected</option><option>No-Response</option><option>Hold</option></select></div>
+          <div class="col"><label>Tracking Source</label><input id="newTrackingSource" type="text" placeholder="LinkedIn, Naukri..."></div>
+          <div class="col"><label>Tracking Link</label><input id="newTrackingLink" type="url" placeholder="https://..."></div>
+          <div class="full"><label>Comment (initial)</label><textarea id="newComment" rows="3"></textarea></div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:10px;justify-content:flex-end">
+          <button id="submitAdd" class="btn-primary">Add Job</button>
+          <button id="cancelAdd" class="btn-ghost" type="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- EDIT -->
+    <section id="editPage" class="page card" style="display:none">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><h3 style="margin:0;color:var(--accent2)">Edit Existing Job</h3><div class="muted">Search by Company + Role, edit fields, and append a history update</div></div>
+      </div>
+
+      <div style="margin-top:12px" class="card">
+        <div class="row">
+          <div class="col"><label>Search Company</label><input id="editSearchCompany" type="text" placeholder="Company"></div>
+          <div class="col"><label>Search Role</label><input id="editSearchRole" type="text" placeholder="Role"></div>
+          <div style="align-self:end"><button id="searchEditBtn" class="btn-primary">Search</button></div>
+        </div>
+      </div>
+
+      <form id="editForm" style="margin-top:12px;display:none" onsubmit="return false;">
+        <div class="row">
+          <div class="col"><label>Company</label><input id="editCompany" type="text" required></div>
+          <div class="col"><label>Role</label><input id="editRole" type="text" required></div>
+          <div class="col"><label>Industry</label><input id="editIndustry" type="text"></div>
+          <div class="col"><label>Location</label><input id="editLocation" type="text"></div>
+          <div class="col"><label>Date Applied</label><input id="editDateApplied" type="date"></div>
+          <div class="col"><label>Applied From</label><input id="editAppliedFrom" type="text"></div>
+          <div class="col"><label>Referral</label><select id="editReferral"><option>No</option><option>Yes</option></select></div>
+          <div class="col"><label>Stage</label><select id="editStage"><option>Applied</option><option>In-process</option><option>Shortlisted</option><option>Interviewing</option><option>Selected</option><option>Rejected</option><option>No-Response</option><option>Hold</option></select></div>
+          <div class="col"><label>Tracking Source</label><input id="editTrackingSource" type="text"></div>
+          <div class="col"><label>Tracking Link</label><input id="editTrackingLink" type="url"></div>
+          <div class="full"><label>Comment (this update)</label><textarea id="editComment" rows="3"></textarea></div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:10px;justify-content:flex-end">
+          <button id="saveEditBtn" class="btn-primary">Save Changes (Append History)</button>
+          <button id="cancelEditBtn" class="btn-ghost" type="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- HISTORY -->
+    <section id="historyPage" class="page card" style="display:none">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><h3 style="margin:0;color:var(--accent2)">History Tracker</h3><div class="muted">Search by Company + Role to view full timeline</div></div>
+      </div>
+
+      <div style="margin-top:12px" class="card">
+        <div class="row">
+          <div class="col"><label>Company</label><input id="histSearchCompany" type="text"></div>
+          <div class="col"><label>Role</label><input id="histSearchRole" type="text"></div>
+          <div style="align-self:end"><button id="searchHistBtn" class="btn-primary">Search History</button></div>
+        </div>
+      </div>
+
+      <div id="historyResults" style="margin-top:12px;display:none">
+        <h4 style="color:var(--accent2);margin-top:0">Timeline</h4>
+        <div id="historyList" style="border-radius:10px;padding:12px;background:linear-gradient(180deg,#fff,#f8fbff);box-shadow:var(--shadow-1)"></div>
+      </div>
+    </section>
+
+    <!-- DASHBOARD -->
+    <section id="dashboardPage" class="page card" style="display:none">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><h3 style="margin:0;color:var(--accent2)">Dashboards</h3><div class="muted">Overview & exports</div></div>
+        <div><button id="exportDashBtn" class="btn-ghost">Export Dashboard Data (CSV)</button></div>
+      </div>
+
+      <div style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="card"><h4 style="margin-top:0;color:var(--accent2)">Jobs by Stage</h4><canvas id="stageChart"></canvas></div>
+        <div class="card"><h4 style="margin-top:0;color:var(--accent2)">Referral</h4><canvas id="referralChart"></canvas></div>
+        <div class="card"><h4 style="margin-top:0;color:var(--accent2)">Applications Over Time</h4><canvas id="timeChart"></canvas></div>
+        <div class="card"><h4 style="margin-top:0;color:var(--accent2)">Avg Lead Time by Stage</h4><canvas id="leadTimeChart"></canvas></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ----------------------
+    // Configuration
+    // ----------------------
+    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbykuhHpSRgUqp2JbayDkTNyR-8XSnKshIS_Zu_SGyFsubQlMaFJ7eu0lI-iE7qZU0Xtiw/exec";
+    // local jobs structure: array of objects { company, role, industry, location, dateApplied, appliedFrom, referral, stage, trackingSource, trackingLink, comment, lastActivity, updates: [ { stage, comment, date } ] }
+
+    // ----------------------
+    // Utilities
+    // ----------------------
+    function nowDate() { return new Date().toISOString().split('T')[0]; }
+    function calculateLeadTime(d) {
+      if (!d) return 'N/A';
+      const diff = Math.floor((new Date() - new Date(d + 'T00:00:00')) / (1000 * 60 * 60 * 24));
+      return diff >= 0 ? diff : 'N/A';
+    }
+
+    function loadJobs() {
+      return JSON.parse(localStorage.getItem('jobs')) || [];
+    }
+    function saveJobs(arr) {
+      localStorage.setItem('jobs', JSON.stringify(arr));
+      updateSlicers();
+    }
+
+    async function syncToGoogleSheets(payload) {
+      // payload is an object representing the row to append
+      try {
+        await fetch(GOOGLE_SCRIPT_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        console.log('Synced to sheet', payload.company, payload.role, payload.action || '');
+      } catch (e) { console.error('Sync error', e); }
+    }
+
+    // ----------------------
+    // App state + elements
+    // ----------------------
+    let jobs = loadJobs();
+    const viewBtn = document.getElementById('viewBtn');
+    const addBtn = document.getElementById('addBtn');
+    const editBtn = document.getElementById('editBtn');
+    const historyBtn = document.getElementById('historyBtn');
+    const dashboardBtn = document.getElementById('dashboardBtn');
+
+    const pages = {
+      view: document.getElementById('viewPage'),
+      add: document.getElementById('addPage'),
+      edit: document.getElementById('editPage'),
+      history: document.getElementById('historyPage'),
+      dash: document.getElementById('dashboardPage')
+    };
+
+    function showPage(key) {
+      Object.values(pages).forEach(p => p.style.display = 'none');
+      Object.values(pages).forEach(p => p.classList.remove('active'));
+      Object.querySelectorAll && null; // noop
+      if (key === 'view') { pages.view.style.display = 'block'; pages.view.classList.add('active'); renderTable(); }
+      if (key === 'add') { pages.add.style.display = 'block'; pages.add.classList.add('active'); }
+      if (key === 'edit') { pages.edit.style.display = 'block'; pages.edit.classList.add('active'); document.getElementById('editForm').style.display='none'; }
+      if (key === 'history') { pages.history.style.display = 'block'; pages.history.classList.add('active'); document.getElementById('historyResults').style.display='none'; }
+      if (key === 'dash') { pages.dash.style.display = 'block'; pages.dash.classList.add('active'); renderCharts(); }
+      // nav active
+      [viewBtn,addBtn,editBtn,historyBtn,dashboardBtn].forEach(b => b.classList.remove('active'));
+      if (key === 'view') viewBtn.classList.add('active');
+      if (key === 'add') addBtn.classList.add('active');
+      if (key === 'edit') editBtn.classList.add('active');
+      if (key === 'history') historyBtn.classList.add('active');
+      if (key === 'dash') dashboardBtn.classList.add('active');
+    }
+
+    viewBtn.addEventListener('click', () => showPage('view'));
+    addBtn.addEventListener('click', () => showPage('add'));
+    editBtn.addEventListener('click', () => showPage('edit'));
+    historyBtn.addEventListener('click', () => showPage('history'));
+    dashboardBtn.addEventListener('click', () => showPage('dash'));
+
+    // ----------------------
+    // Slicers
+    // ----------------------
+    function updateSlicers() {
+      const today = nowDate();
+      const curMonth = today.slice(0,7);
+      let todayCount = 0, monthCount = 0;
+      jobs.forEach(j => {
+        if (j.dateApplied === today) todayCount++;
+        if (j.dateApplied && j.dateApplied.startsWith(curMonth)) monthCount++;
+      });
+      document.getElementById('todayCount').textContent = todayCount;
+      document.getElementById('totalCount').textContent = jobs.length;
+      document.getElementById('monthCount').textContent = monthCount;
+    }
+
+    // ----------------------
+    // Render View Table
+    // ----------------------
+    function renderTable() {
+      jobs = loadJobs();
+      const jobBody = document.getElementById('jobBody');
+      jobBody.innerHTML = '';
+      jobs.forEach((j, idx) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${escapeHtml(j.company)}</td>
+          <td>${escapeHtml(j.role)}</td>
+          <td>${escapeHtml(j.stage || '')}</td>
+          <td>${escapeHtml(j.dateApplied || '')}</td>
+          <td>${calculateLeadTime(j.dateApplied)}</td>
+          <td>${escapeHtml(j.trackingSource || '')}</td>
+          <td>${j.trackingLink ? `<a class="link" href="${escapeHtml(j.trackingLink)}" target="_blank">Link</a>` : ''}</td>
+          <td>
+            <button class="btn-ghost" onclick="loadForEdit(${idx})">Edit</button>
+            <button class="btn-ghost" onclick="viewHistoryIndex(${idx})">History</button>
+            <button class="btn-ghost" onclick="deleteJob(${idx})">Delete</button>
+          </td>
+        `;
+        jobBody.appendChild(tr);
+      });
+      updateSlicers();
+    }
+
+    function escapeHtml(s){ if(s===undefined || s===null) return ''; return String(s).replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]); }
+
+    // ----------------------
+    // Add Job
+    // ----------------------
+    document.getElementById('submitAdd').addEventListener('click', () => {
+      const entry = {
+        company: document.getElementById('newCompany').value.trim(),
+        role: document.getElementById('newRole').value.trim(),
+        industry: document.getElementById('newIndustry').value.trim(),
+        location: document.getElementById('newLocation').value.trim(),
+        dateApplied: document.getElementById('newDateApplied').value,
+        appliedFrom: document.getElementById('newAppliedFrom').value.trim(),
+        referral: document.getElementById('newReferral').value,
+        stage: document.getElementById('newStage').value,
+        trackingSource: document.getElementById('newTrackingSource').value.trim(),
+        trackingLink: document.getElementById('newTrackingLink').value.trim(),
+        comment: document.getElementById('newComment').value.trim(),
+        lastActivity: nowDate(),
+        updates: []
+      };
+      if(!entry.company || !entry.role || !entry.dateApplied) { alert('Please fill required fields: Company, Role, Date Applied'); return; }
+      // initial update event
+      entry.updates.push({ stage: entry.stage, comment: entry.comment || 'Initial entry', date: nowDate() });
+      jobs.push(entry);
+      saveJobs(jobs);
+      renderTable();
+      // push to sheet: append row with action = "add"
+      const payload = {
+        action: 'ADD',
+        company: entry.company,
+        role: entry.role,
+        industry: entry.industry,
+        location: entry.location,
+        dateApplied: entry.dateApplied,
+        appliedFrom: entry.appliedFrom,
+        referral: entry.referral,
+        stage: entry.stage,
+        trackingSource: entry.trackingSource,
+        trackingLink: entry.trackingLink,
+        comment: entry.comment,
+        leadTime: calculateLeadTime(entry.dateApplied),
+        timestamp: new Date().toISOString()
+      };
+      syncToGoogleSheets(payload);
+      // clear form and go to view
+      document.getElementById('addForm').reset();
+      showPage('view');
+    });
+
+    document.getElementById('addAnotherBtn').addEventListener('click', () => {
+      // same as add but stay on add page and clear
+      const entry = {
+        company: document.getElementById('newCompany').value.trim(),
+        role: document.getElementById('newRole').value.trim(),
+        industry: document.getElementById('newIndustry').value.trim(),
+        location: document.getElementById('newLocation').value.trim(),
+        dateApplied: document.getElementById('newDateApplied').value,
+        appliedFrom: document.getElementById('newAppliedFrom').value.trim(),
+        referral: document.getElementById('newReferral').value,
+        stage: document.getElementById('newStage').value,
+        trackingSource: document.getElementById('newTrackingSource').value.trim(),
+        trackingLink: document.getElementById('newTrackingLink').value.trim(),
+        comment: document.getElementById('newComment').value.trim(),
+        lastActivity: nowDate(),
+        updates: []
+      };
+      if(!entry.company || !entry.role || !entry.dateApplied) { alert('Please fill required fields'); return; }
+      entry.updates.push({ stage: entry.stage, comment: entry.comment || 'Initial entry', date: nowDate() });
+      jobs.push(entry);
+      saveJobs(jobs);
+      renderTable();
+      const payload = {
+        action: 'ADD',
+        company: entry.company, role: entry.role, industry: entry.industry, location: entry.location,
+        dateApplied: entry.dateApplied, appliedFrom: entry.appliedFrom, referral: entry.referral,
+        stage: entry.stage, trackingSource: entry.trackingSource, trackingLink: entry.trackingLink,
+        comment: entry.comment, leadTime: calculateLeadTime(entry.dateApplied), timestamp: new Date().toISOString()
+      };
+      syncToGoogleSheets(payload);
+      document.getElementById('addForm').reset();
+      document.getElementById('newCompany').focus();
+    });
+
+    document.getElementById('cancelAdd').addEventListener('click', () => { document.getElementById('addForm').reset(); showPage('view'); });
+
+    // ----------------------
+    // Edit / Update
+    // ----------------------
+    document.getElementById('searchEditBtn').addEventListener('click', () => {
+      const c = document.getElementById('editSearchCompany').value.trim().toLowerCase();
+      const r = document.getElementById('editSearchRole').value.trim().toLowerCase();
+      if(!c || !r) { alert('Enter Company and Role to search'); return; }
+      const idx = jobs.findIndex(j => j.company.toLowerCase() === c && j.role.toLowerCase() === r);
+      if(idx === -1) { alert('No matching job found'); return; }
+      loadJobIntoEdit(idx);
+    });
+
+    let editIndex = -1;
+    function loadJobIntoEdit(idx) {
+      editIndex = idx;
+      const j = jobs[idx];
+      document.getElementById('editForm').style.display = 'block';
+      document.getElementById('editCompany').value = j.company;
+      document.getElementById('editRole').value = j.role;
+      document.getElementById('editIndustry').value = j.industry || '';
+      document.getElementById('editLocation').value = j.location || '';
+      document.getElementById('editDateApplied').value = j.dateApplied || '';
+      document.getElementById('editAppliedFrom').value = j.appliedFrom || '';
+      document.getElementById('editReferral').value = j.referral || 'No';
+      document.getElementById('editStage').value = j.stage || 'Applied';
+      document.getElementById('editTrackingSource').value = j.trackingSource || '';
+      document.getElementById('editTrackingLink').value = j.trackingLink || '';
+      document.getElementById('editComment').value = '';
+      // scroll into view for small screens
+      document.getElementById('editForm').scrollIntoView({behavior:'smooth'});
+    }
+
+    document.getElementById('saveEditBtn').addEventListener('click', () => {
+      if(editIndex < 0) { alert('No job loaded to save'); return; }
+      const old = jobs[editIndex];
+      const updated = {
+        company: document.getElementById('editCompany').value.trim(),
+        role: document.getElementById('editRole').value.trim(),
+        industry: document.getElementById('editIndustry').value.trim(),
+        location: document.getElementById('editLocation').value.trim(),
+        dateApplied: document.getElementById('editDateApplied').value,
+        appliedFrom: document.getElementById('editAppliedFrom').value.trim(),
+        referral: document.getElementById('editReferral').value,
+        stage: document.getElementById('editStage').value,
+        trackingSource: document.getElementById('editTrackingSource').value.trim(),
+        trackingLink: document.getElementById('editTrackingLink').value.trim(),
+        comment: document.getElementById('editComment').value.trim(),
+        lastActivity: nowDate()
+      };
+      if(!updated.company || !updated.role || !updated.dateApplied) { alert('Company, Role and Date Applied are required'); return; }
+
+      // append history update
+      const updateEvent = { stage: updated.stage, comment: updated.comment || `Updated fields`, date: nowDate() };
+      if(!old.updates) old.updates = [];
+      old.updates.push(updateEvent);
+
+      // update top-level fields to reflect latest snapshot
+      old.company = updated.company; old.role = updated.role; old.industry = updated.industry;
+      old.location = updated.location; old.dateApplied = updated.dateApplied; old.appliedFrom = updated.appliedFrom;
+      old.referral = updated.referral; old.stage = updated.stage; old.trackingSource = updated.trackingSource;
+      old.trackingLink = updated.trackingLink; old.comment = updated.comment; old.lastActivity = updated.lastActivity;
+
+      // persist
+      saveJobs(jobs);
+      renderTable();
+
+      // push update row to sheet with action = UPDATE
+      const payload = {
+        action: 'UPDATE',
+        company: old.company, role: old.role, industry: old.industry, location: old.location,
+        dateApplied: old.dateApplied, appliedFrom: old.appliedFrom, referral: old.referral,
+        stage: old.stage, trackingSource: old.trackingSource, trackingLink: old.trackingLink,
+        comment: updateEvent.comment, leadTime: calculateLeadTime(old.dateApplied),
+        timestamp: new Date().toISOString()
+      };
+      syncToGoogleSheets(payload);
+
+      // hide form and reset
+      document.getElementById('editForm').style.display = 'none';
+      editIndex = -1;
+      alert('Job updated and history appended.');
+      showPage('view');
+    });
+
+    document.getElementById('cancelEditBtn').addEventListener('click', () => { document.getElementById('editForm').style.display = 'none'; editIndex = -1; });
+
+    // helper for quick edit from view
+    window.loadForEdit = function(index) {
+      showPage('edit');
+      loadJobIntoEdit(index);
+    };
+
+    // ----------------------
+    // History Search & Display (local)
+    // ----------------------
+    document.getElementById('searchHistBtn').addEventListener('click', () => {
+      const c = document.getElementById('histSearchCompany').value.trim().toLowerCase();
+      const r = document.getElementById('histSearchRole').value.trim().toLowerCase();
+      if(!c || !r) { alert('Enter Company and Role to search history'); return; }
+      const idx = jobs.findIndex(j => j.company.toLowerCase() === c && j.role.toLowerCase() === r);
+      if(idx === -1) { alert('No record found'); return; }
+      const rec = jobs[idx];
+      displayHistory(rec);
+    });
+
+    function viewHistoryIndex(idx) {
+      const rec = jobs[idx];
+      showPage('history');
+      document.getElementById('histSearchCompany').value = rec.company;
+      document.getElementById('histSearchRole').value = rec.role;
+      displayHistory(rec);
+    }
+
+    function displayHistory(rec) {
+      const container = document.getElementById('historyList');
+      container.innerHTML = '';
+      const header = document.createElement('div');
+      header.innerHTML = `<strong>${escapeHtml(rec.company)} — ${escapeHtml(rec.role)}</strong> <div class="muted">Applied: ${escapeHtml(rec.dateApplied || '')} | Latest Stage: ${escapeHtml(rec.stage || '')} | Lead Time: ${calculateLeadTime(rec.dateApplied)}</div>`;
+      container.appendChild(header);
+      const list = document.createElement('div');
+      list.style.marginTop = '10px';
+      if(rec.updates && rec.updates.length) {
+        // sort by date ascending
+        const copy = rec.updates.slice().sort((a,b)=> new Date(a.date) - new Date(b.date));
+        copy.forEach(u => {
+          const card = document.createElement('div');
+          card.style.padding = '8px';
+          card.style.borderRadius = '8px';
+          card.style.marginBottom = '8px';
+          card.style.background = 'linear-gradient(180deg,#fff,#f8fbff)';
+          card.innerHTML = `<div style="font-weight:600">${escapeHtml(u.stage)} <span class="muted" style="font-weight:400"> — ${escapeHtml(u.date)}</span></div><div style="margin-top:6px">${escapeHtml(u.comment||'')}</div>`;
+          list.appendChild(card);
+        });
+      } else {
+        list.innerHTML = '<div class="muted">No history available for this record.</div>';
+      }
+      container.appendChild(list);
+      document.getElementById('historyResults').style.display = 'block';
+      container.scrollIntoView({behavior:'smooth'});
+    }
+
+    // ----------------------
+    // Delete job (removes snapshot + local history). Note: sheet keeps historical rows.
+    // ----------------------
+    window.deleteJob = function(idx) {
+      if(!confirm('Delete this job (local snapshot + local history)? This will not delete sheet history rows.') ) return;
+      jobs.splice(idx,1);
+      saveJobs(jobs);
+      renderTable();
+    };
+
+    // ----------------------
+    // Exports
+    // ----------------------
+    document.getElementById('exportJobsBtn').addEventListener('click', () => {
+      if(jobs.length === 0) { alert('No jobs to export'); return; }
+      const headers = ['Company','Role','Industry','Location','DateApplied','AppliedFrom','Referral','Stage','TrackingSource','TrackingLink','LeadTime','LastActivity'];
+      const rows = [headers];
+      jobs.forEach(j => rows.push([j.company,j.role,j.industry||'',j.location||'',j.dateApplied||'',j.appliedFrom||'',j.referral||'',j.stage||'',j.trackingSource||'',j.trackingLink||'',calculateLeadTime(j.dateApplied),j.lastActivity||'']));
+      const csv = rows.map(r => r.map(c => `"${String(c||'').replace(/"/g,'""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], {type:'text/csv'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'job-data-snapshot.csv'; a.click();
+    });
+
+    document.getElementById('exportDashBtn').addEventListener('click', () => {
+      if(jobs.length===0){ alert('No data to export'); return; }
+      const stageCounts = {}; const referralCounts = {Yes:0, No:0}; const byMonth = {}; const leadByStage = {};
+      jobs.forEach(j=>{
+        const s = j.stage || 'Unknown'; stageCounts[s] = (stageCounts[s]||0)+1;
+        const r = j.referral || 'No'; referralCounts[r] = (referralCounts[r]||0)+1;
+        const ym = (j.dateApplied||'').slice(0,7) || 'Unknown'; byMonth[ym] = (byMonth[ym]||0)+1;
+        const lt = calculateLeadTime(j.dateApplied);
+        if(!leadByStage[s]) leadByStage[s] = {total:0,count:0};
+        if(lt !== 'N/A'){ leadByStage[s].total += lt; leadByStage[s].count++; }
+      });
+      const rows = [];
+      rows.push(['SECTION: Jobs by Stage']); rows.push(['Stage','Count']);
+      Object.keys(stageCounts).forEach(k => rows.push([k, stageCounts[k]]));
+      rows.push([]); rows.push(['SECTION: Referral']); rows.push(['Referral','Count']);
+      Object.keys(referralCounts).forEach(k => rows.push([k, referralCounts[k]]));
+      rows.push([]); rows.push(['SECTION: Apps by Month']); rows.push(['Month','Count']);
+      Object.keys(byMonth).sort().forEach(k=> rows.push([k, byMonth[k]]));
+      rows.push([]); rows.push(['SECTION: Avg Lead Time by Stage']); rows.push(['Stage','AvgLeadTime','Samples']);
+      Object.keys(leadByStage).forEach(k => { const o = leadByStage[k]; rows.push([k, o.count ? (o.total / o.count).toFixed(2) : 'N/A', o.count]); });
+      const csv = rows.map(r => r.map(c => `"${String(c||'').replace(/"/g,'""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], {type:'text/csv'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'dashboard-data.csv'; a.click();
+    });
+
+    // ----------------------
+    // Charts
+    // ----------------------
+    let stageChart, referralChart, timeChart, leadTimeChart;
+    function aggregateForCharts(){
+      const stageCounts = {}; const referralCounts = {Yes:0, No:0}; const byMonth = {}; const leadByStage = {};
+      jobs.forEach(j=>{
+        const s = j.stage || 'Unknown'; stageCounts[s] = (stageCounts[s]||0)+1;
+        const r = j.referral || 'No'; referralCounts[r] = (referralCounts[r]||0)+1;
+        const ym = (j.dateApplied||'').slice(0,7) || 'Unknown'; byMonth[ym] = (byMonth[ym]||0)+1;
+        const lt = calculateLeadTime(j.dateApplied);
+        if(!leadByStage[s]) leadByStage[s] = {total:0,count:0};
+        if(lt !== 'N/A'){ leadByStage[s].total += lt; leadByStage[s].count++; }
+      });
+      return { stageCounts, referralCounts, byMonth, leadByStage };
+    }
+
+    function renderCharts(){
+      jobs = loadJobs();
+      const agg = aggregateForCharts();
+      // stage
+      const stageLabels = Object.keys(agg.stageCounts); const stageVals = stageLabels.map(l => agg.stageCounts[l]);
+      if(stageChart){ stageChart.data.labels = stageLabels; stageChart.data.datasets[0].data = stageVals; stageChart.update(); }
+      else { const ctx = document.getElementById('stageChart').getContext('2d'); stageChart = new Chart(ctx, { type:'doughnut', data:{labels:stageLabels,datasets:[{data:stageVals}]}, options:{responsive:true,plugins:{legend:{position:'bottom'}}} }); }
+      // referral
+      const refLabels = Object.keys(agg.referralCounts); const refVals = refLabels.map(l => agg.referralCounts[l]);
+      if(referralChart){ referralChart.data.labels = refLabels; referralChart.data.datasets[0].data = refVals; referralChart.update(); }
+      else { const ctx = document.getElementById('referralChart').getContext('2d'); referralChart = new Chart(ctx,{type:'pie',data:{labels:refLabels,datasets:[{data:refVals}]},options:{responsive:true}}); }
+      // time
+      const months = Object.keys(agg.byMonth).filter(k=>k!=='').sort(); const monthVals = months.map(m => agg.byMonth[m]);
+      if(timeChart){ timeChart.data.labels = months; timeChart.data.datasets[0].data = monthVals; timeChart.update(); }
+      else { const ctx = document.getElementById('timeChart').getContext('2d'); timeChart = new Chart(ctx, {type:'line',data:{labels:months,datasets:[{label:'Applications',data:monthVals,fill:true,tension:0.3}]},options:{responsive:true,plugins:{legend:{display:false}}}}); }
+      // lead time
+      const leadLabels = Object.keys(agg.leadByStage); const leadVals = leadLabels.map(l => { const o = agg.leadByStage[l]; return o.count ? (o.total / o.count).toFixed(2) : 0; });
+      if(leadTimeChart){ leadTimeChart.data.labels = leadLabels; leadTimeChart.data.datasets[0].data = leadVals; leadTimeChart.update(); }
+      else { const ctx = document.getElementById('leadTimeChart').getContext('2d'); leadTimeChart = new Chart(ctx, {type:'bar',data:{labels:leadLabels,datasets:[{label:'Avg Lead Time (days)',data:leadVals}]},options:{responsive:true,plugins:{legend:{display:false}}}}); }
+    }
+
+    // ----------------------
+    // Init
+    // ----------------------
+    renderTable();
+    renderCharts();
+    updateSlicers();
+
+    // Expose for inline handlers
+    window.loadForEdit = function(i){ showPage('edit'); loadJobIntoEdit(i); };
+    window.viewHistoryIndex = function(i){ showPage('history'); const rec = jobs[i]; document.getElementById('histSearchCompany').value = rec.company; document.getElementById('histSearchRole').value = rec.role; displayHistory(rec); };
+
+    // ----------------------
+    // Helpful: Bulk Sync All (optional - commented out)
+    // ----------------------
+    // You can add a button to push all local jobs to Google Sheet as history rows if needed.
+    // Example payload for each update row is the same as above (action: 'ADD' or 'UPDATE').
+  </script>
+</body>
+</html>
